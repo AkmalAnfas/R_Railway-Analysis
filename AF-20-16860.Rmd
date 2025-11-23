@@ -1,0 +1,348 @@
+---
+title: "Railway_Analysis"
+author: "Anfas"
+date: "2024-12-31"
+output: html_document
+---
+
+##Section 1
+
+## Task - 01 
+```{r}
+library(tidyverse)
+# Load required libraries
+library(missForest)
+
+```
+```{r}
+Railway <- read.csv("Data_R/railway.csv")
+str(Railway)
+```
+
+```{r}
+options(repos = c(CRAN = "https://cloud.r-project.org"))
+if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
+pacman::p_load(rmarkdown, knitr, ggplot2, dplyr, lubridate, tidyr) # Add other required packages
+
+```
+
+# Check for missing values in the dataset
+# Check the percentage of missing values for each column
+# Visualize missing data (optional, using the 'naniar' package)
+```{r}
+missing_summary <- colSums(is.na(Railway))
+print(missing_summary)
+
+missing_percentage <- colMeans(is.na(Railway)) * 100
+print(missing_percentage)
+
+install.packages("naniar")
+library(naniar)
+vis_miss(Railway)  
+
+```
+
+```{r}
+missing_rows <- Railway[!complete.cases(Railway), ]
+head(missing_rows)
+
+table(Railway$Reason.for.Delay == "")
+
+```
+
+```{r}
+# Load required libraries
+library(missForest)
+
+```
+
+
+```{r}
+Railway$Reason.for.Delay[Railway$Reason.for.Delay == ""] <- NA
+
+Railway_clean <- na.omit(Railway)
+
+Railway_clean <- Railway[, colSums(is.na(Railway)) < nrow(Railway)]
+
+Railway$Price[is.na(Railway$Price)] <- mean(Railway$Price, na.rm = TRUE)
+
+mode_value <- names(sort(table(Railway$Reason.for.Delay), decreasing = TRUE))[1]
+Railway$Reason.for.Delay[is.na(Railway$Reason.for.Delay)] <- mode_value
+
+exclude_columns <- c("Transaction.ID", "Date.of.Purchase", "Date.of.Journey", "Time.of.Purchase", 
+                     "Departure.Time", "Arrival.Time", "Actual.Arrival.Time")
+data_for_imputation <- Railway[, !colnames(Railway) %in% exclude_columns]
+
+data_for_imputation[] <- lapply(data_for_imputation, function(col) {
+  if (is.character(col)) {
+    as.factor(col)
+  } else {
+    col
+  }
+})
+
+library(missForest)
+
+imputed_data <- missForest(data_for_imputation)
+
+
+Railway_clean <- imputed_data$ximp
+
+str(Railway_clean)
+
+Railway$Date.of.Purchase <- as.numeric(as.Date(Railway$Date.of.Purchase))
+Railway$Date.of.Journey <- as.numeric(as.Date(Railway$Date.of.Journey))
+
+```
+
+# Check for remaining missing values
+```{r}
+sum(is.na(Railway_clean))  # Total missing values
+```
+
+
+```{r}
+Railway$Purchase.Type<-as.factor(Railway$Purchase.Type)
+Railway$Payment.Method <-as.factor(Railway$Payment.Method )
+Railway$Ticket.Type<-as.factor(Railway$Ticket.Type)
+str(Railway)
+```
+
+# Section 2 
+```{r}
+library(dplyr)
+
+purchase_summary <- Railway %>%
+  group_by(Purchase.Type) %>%
+  summarise(
+    Count = n(),
+    Percentage = (n() / nrow(Railway)) * 100
+  )
+
+payment_summary <- Railway %>%
+  group_by(Payment.Method) %>%
+  summarise(
+    Count = n(),
+    Percentage = (n() / nrow(Railway)) * 100
+  )
+
+ticket_summary <- Railway %>%
+  group_by(Ticket.Type) %>%
+  summarise(
+    Count = n(),
+    Percentage = (n() / nrow(Railway)) * 100
+  )
+
+
+```
+
+
+```{r}
+summary_table <- bind_rows(
+  purchase_summary %>% mutate(Category = "Purchase Type"),
+  payment_summary %>% mutate(Category = "Payment Method"),
+  ticket_summary %>% mutate(Category = "Ticket Type")
+) %>%
+  select(Category, everything())
+
+```
+
+# Bar chart 
+```{r}
+library(ggplot2)
+
+ggplot(purchase_summary, aes(x = Purchase.Type, y = Count, fill = Purchase.Type)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(title = "Distribution of Purchase Type", x = "Purchase Type", y = "Count")
+
+ggplot(payment_summary, aes(x = Payment.Method, y = Count, fill = Payment.Method)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(title = "Distribution of Payment Method", x = "Payment Method", y = "Count")
+
+ggplot(ticket_summary, aes(x = Ticket.Type, y = Count, fill = Ticket.Type)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(title = "Distribution of Ticket Type", x = "Ticket Type", y = "Count")
+
+```
+
+# Pie chart
+```{r}
+
+ggplot(purchase_summary, aes(x = "", y = Percentage, fill = Purchase.Type)) +
+  geom_bar(stat = "identity", width = 1) +
+  coord_polar("y") +
+  labs(title = "Purchase Type Proportion") +
+  theme_void()
+
+# Pie chart for Payment Method
+ggplot(payment_summary, aes(x = "", y = Percentage, fill = Payment.Method)) +
+  geom_bar(stat = "identity", width = 1) +
+  coord_polar("y") +
+  labs(title = "Payment Method Proportion") +
+  theme_void()
+
+```
+
+#Relationship 
+```{r}
+ggplot(Railway, aes(x = Purchase.Type, fill = Payment.Method)) +
+  geom_bar(position = "fill") +
+  labs(title = "Purchase Type by Payment Method", x = "Purchase Type", y = "Proportion")
+
+```
+
+# Section 03 
+
+
+#Task 1
+# Filter dataset for delayed journeys
+```{r}
+
+delayed_data <- Railway %>% 
+  filter(Journey.Status == "Delayed")
+
+```
+
+# Task 2 Analyze and Visualize Delays by Day of the Week
+```{r}
+library(dplyr)
+library(ggplot2)
+library(lubridate)
+
+delayed_data <- delayed_data %>%
+  mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE))
+
+delays_by_day <- delayed_data %>%
+  group_by(Day_of_Week) %>%
+  summarise(Count = n())
+
+ggplot(delays_by_day, aes(x = Day_of_Week, y = Count, fill = Day_of_Week)) +
+  geom_bar(stat = "identity") +
+  theme_minimal() +
+  labs(
+    title = "Delays by Day of the Week",
+    x = "Day of the Week",
+    y = "Number of Delays"
+  )
+
+```
+
+```{r}
+delays_by_reason <- delayed_data %>%
+  group_by(Reason.for.Delay) %>%
+  summarise(Count = n()) %>%
+  filter(Reason.for.Delay != "")  # Exclude blank reasons
+
+
+ggplot(delays_by_reason, aes(x = reorder(Reason.for.Delay, Count), y = Count, fill = Reason.for.Delay)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  theme_minimal() +
+  labs(
+    title = "Delays by Reason",
+    x = "Reason for Delay",
+    y = "Number of Delays"
+  )
+
+```
+
+# Heatmap
+```{r}
+heatmap_data <- delayed_data %>%
+  mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE)) %>%
+  group_by(Day_of_Week, Reason.for.Delay) %>%
+  summarise(Count = n()) %>%
+  filter(Reason.for.Delay != "")  # Exclude blank reasons
+
+ggplot(heatmap_data, aes(x = Day_of_Week, y = Reason.for.Delay, fill = Count)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(low = "lightblue", high = "darkblue") +
+  theme_minimal() +
+  labs(
+    title = "Heatmap of Delays by Day and Reason",
+    x = "Day of the Week",
+    y = "Reason for Delay",
+    fill = "Number of Delays"
+  )
+
+```
+
+
+
+```{r}
+library(lubridate)
+
+delayed_data <- delayed_data %>%
+  mutate(
+    Delay.Duration = as.numeric(difftime(hms(Actual.Arrival.Time), hms(Arrival.Time), units = "mins"))
+  )
+# Scatter Plot
+ggplot(delayed_data %>%
+         mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE)) %>%
+         filter(Reason.for.Delay != ""), 
+       aes(x = Day_of_Week, y = Delay.Duration, color = Reason.for.Delay)) +
+  geom_point(alpha = 0.7) +
+  theme_minimal() +
+  labs(
+    title = "Scatter Plot: Delay Duration by Day and Reason",
+    x = "Day of the Week",
+    y = "Delay Duration (minutes)",
+    color = "Reason for Delay"
+  )
+
+
+```
+
+```{r}
+delayed_data <- delayed_data %>%
+  mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE))
+
+ggplot(delayed_data, aes(x = Day_of_Week, y = Delay.Duration, fill = Day_of_Week)) +
+  geom_boxplot() +
+  theme_minimal() +
+  labs(
+    title = "Boxplot: Delay Duration by Day of Week",
+    x = "Day of the Week",
+    y = "Delay Duration (minutes)"
+  )
+
+```
+
+# Stacked Bar Chart
+```{r}
+
+ggplot(delayed_data %>%
+         mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE)) %>%
+         filter(Reason.for.Delay != ""), 
+       aes(x = Day_of_Week, fill = Reason.for.Delay)) +
+  geom_bar(position = "stack") +
+  theme_minimal() +
+  labs(
+    title = "Stacked Bar Chart: Delays by Day of Week and Reason",
+    x = "Day of the Week",
+    y = "Number of Delays",
+    fill = "Reason for Delay"
+  )
+
+```
+# Grouped Bar Chart
+```{r}
+
+ggplot(delayed_data %>%
+         mutate(Day_of_Week = wday(as.Date(Date.of.Journey), label = TRUE, abbr = TRUE)) %>%
+         filter(Reason.for.Delay != ""), 
+       aes(x = Day_of_Week, fill = Reason.for.Delay)) +
+  geom_bar(position = "dodge") +
+  theme_minimal() +
+  labs(
+    title = "Grouped Bar Chart: Delays by Day of Week and Reason",
+    x = "Day of the Week",
+    y = "Number of Delays",
+    fill = "Reason for Delay"
+  )
+
+```
+
